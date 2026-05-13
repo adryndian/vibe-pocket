@@ -1,0 +1,103 @@
+# ─────────────────────────────────────────────────────────────────────
+# Vibe Pocket — git ignore rules
+# ─────────────────────────────────────────────────────────────────────
+
+# macOS
+.DS_Store
+._*
+.AppleDouble
+.LSOverride
+Icon?
+Thumbs.db
+
+# ─── Xcode ──────────────────────────────────────────────────────────
+# We don't commit the generated .xcodeproj — it's regenerated from
+# project.yml via xcodegen. project.yml IS committed.
+*.xcodeproj/
+!project.yml
+*.xcworkspace/
+xcuserdata/
+*.xcuserstate
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.xcarchive
+*.dSYM.zip
+*.dSYM
+
+# Build artifacts
+DerivedData/
+build/
+.build/
+
+# Distribution artifacts (DMG installers + checksums) produced by
+# scripts/build-dmg.sh. Attach the .dmg to a GitHub Release instead of
+# committing it.
+dist/
+
+# Swift Package Manager
+Packages/
+Package.resolved
+.swiftpm/
+
+# CocoaPods (not used here, but defensively)
+Pods/
+
+# Fastlane
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output
+
+# ─── Vibe Pocket-specific ───────────────────────────────────────────
+# Encrypted backup / export files. They're safe to commit (they're
+# encrypted) but you almost never want to actually do that — same as
+# you wouldn't commit a `.env`. Better safe than sorry.
+*.vp
+
+# Temp icon preview created by scripts/build-icon.py during dev.
+icon_preview.png
+
+# Note on app icon: the source `AppIcon.icon` (Icon Composer bundle) AND
+# the rendered `AppIcon.appiconset/*.png` slices are both committed so a
+# fresh checkout builds without needing Python/uv. Re-render with:
+#   ./scripts/build-icon.py VibePocket/Resources/AppIcon.icon \
+#       VibePocket/Resources/Assets.xcassets/AppIcon.appiconset
+# (also runs automatically inside scripts/install.sh).
+
+# Local user data — never commit. macOS keeps the SwiftData store and
+# Keychain items elsewhere, but if anyone ever symlinks them in, ignore.
+Containers/
+
+# ─── Editor / IDE ───────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*~
+.cursor/
+.windsurf/
+.devin/
+.claude/
+.aider*
+
+# AI agent workspace files (kept out of OSS distribution by default —
+# uncomment any you'd like to share with contributors)
+# !CLAUDE.md
+# !.devin/
+# !.cursor/
+
+# ─── Secrets / env ──────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.log
+secrets/
+*.pem
+*.p12
+*.cer
+
+# Apple signing/provisioning (we use ad-hoc signing only, but in case
+# someone copies in a profile they shouldn't share it).
+*.mobileprovision
+*.provisionprofile

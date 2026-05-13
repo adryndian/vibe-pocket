@@ -1,0 +1,160 @@
+name: VibePocket
+options:
+  bundleIdPrefix: com.vibepocket
+  deploymentTarget:
+    macOS: "14.0"
+    iOS: "17.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+  groupSortPosition: top
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    ENABLE_HARDENED_RUNTIME: NO
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+  configs:
+    Debug:
+      # "Sign to Run Locally" — ad-hoc signing without a development team.
+      # This is what Xcode's UI shows as "None (Sign to Run Locally)" and is
+      # required so the .entitlements file is honored at runtime — which in
+      # turn is required for biometric-protected Keychain ACL items.
+      CODE_SIGN_STYLE: Manual
+      CODE_SIGN_IDENTITY: "-"
+      "CODE_SIGN_IDENTITY[sdk=macosx*]": "-"
+      PROVISIONING_PROFILE_SPECIFIER: ""
+    Release:
+      CODE_SIGN_STYLE: Manual
+      CODE_SIGN_IDENTITY: "-"
+      "CODE_SIGN_IDENTITY[sdk=macosx*]": "-"
+      PROVISIONING_PROFILE_SPECIFIER: ""
+
+targets:
+  VibePocket:
+    type: application
+    # v1.0 ships macOS first per PRD §10. iOS support lands in v1.1.
+    supportedDestinations: [macOS]
+    sources:
+      - path: VibePocket
+        excludes:
+          - "Resources/Info.plist"
+          # Icon Composer source — rendered into Assets.xcassets/AppIcon.appiconset
+          # by scripts/build-icon.py.
+          - "Resources/AppIcon.icon"
+    resources:
+      - VibePocket/Resources/Assets.xcassets
+    info:
+      path: VibePocket/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: Vibe Pocket
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.developer-tools
+        NSFaceIDUsageDescription: "Vibe Pocket uses Face ID to unlock your encrypted vault."
+        NSHumanReadableCopyright: "Copyright © 2026 Vibe Pocket. MIT License."
+        UILaunchScreen:
+          UIColorName: AccentColor
+        ITSAppUsesNonExemptEncryption: false
+        # Declare the .vp file format so Finder, file pickers, and Open With…
+        # all recognize Vibe Pocket exports as our type.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.vibepocket.vp
+            UTTypeDescription: Vibe Pocket Backup
+            UTTypeConformsTo:
+              - public.json
+              - public.data
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - vp
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Vibe Pocket Backup
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSItemContentTypes:
+              - com.vibepocket.vp
+            CFBundleTypeExtensions:
+              - vp
+    entitlements:
+      path: VibePocket/Resources/VibePocket.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.files.user-selected.read-write: true
+        # Required to persist the user's sync-folder choice via security-scoped
+        # bookmark. Does NOT grant network access.
+        com.apple.security.files.bookmarks.app-scope: true
+        # NOTE: NO network entitlements — app must remain fully offline.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vibepocket.app
+        PRODUCT_NAME: VibePocket
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        ENABLE_PREVIEWS: YES
+        SWIFT_EMIT_LOC_STRINGS: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        MACOSX_DEPLOYMENT_TARGET: "14.0"
+
+  VibePocketTests:
+    type: bundle.unit-test
+    supportedDestinations: [macOS]
+    sources:
+      - VibePocketTests
+    dependencies:
+      - target: VibePocket
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vibepocket.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+        # macOS app bundle layout differs from iOS — override TEST_HOST so the
+        # linker / runner can find the host executable.
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/VibePocket.app/Contents/MacOS/VibePocket"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @loader_path/../Frameworks @executable_path/../Frameworks"
+
+  VibePocketUITests:
+    type: bundle.ui-testing
+    supportedDestinations: [macOS]
+    sources:
+      - VibePocketUITests
+    dependencies:
+      - target: VibePocket
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vibepocket.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  VibePocket:
+    build:
+      targets:
+        VibePocket: all
+        VibePocketTests: [test]
+    run:
+      config: Debug
+    test:
+      # UI tests are excluded from the default test action because they require
+      # code signing. Run them via the dedicated `VibePocketUITests` scheme in
+      # Xcode when you have a signing identity configured.
+      config: Debug
+      targets:
+        - VibePocketTests
+    archive:
+      config: Release
+
+  VibePocketUITests:
+    build:
+      targets:
+        VibePocket: all
+        VibePocketUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - VibePocketUITests
