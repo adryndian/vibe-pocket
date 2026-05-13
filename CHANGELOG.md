@@ -8,6 +8,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **Custom environment labels** — when a key's environment is `.custom`,
+  you can now type a label like `qa`, `preview`, or `edge` and it shows up
+  on the badge instead of the literal word "custom". See
+  `APIKey.customEnvironmentLabel` and `EnvironmentBadge.init(key:)`.
+- **"Copy Value" in sidebar context menu** — right-click any key in the
+  sidebar to copy its decrypted secret straight to the clipboard (still
+  honors the 60-second auto-clear). Closes the last gap in PRD §10 v1.2.
+
 - **Multiple profiles** — top-level grouping above projects. Tab bar in
   sidebar lets you switch between independent vaults (Personal / Work /
   etc.) under a single master password. Existing data auto-migrates to a
@@ -27,6 +35,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- **Touch ID / Face ID now works with ad-hoc signing** — biometric unlock
+  previously failed silently because `SecAccessControl(.biometryCurrentSet)`
+  requires an Apple Developer-signed bundle. Replaced with
+  `LAContext.evaluatePolicy` as the biometric gate + standard Keychain storage.
+  Touch ID prompt now appears correctly on setup and unlock.
+- **Hardened Runtime enabled** — `ENABLE_HARDENED_RUNTIME` set to `YES` in
+  `project.yml`. Required for proper code signing behavior on macOS.
 - Settings ⋯ menu icon was nearly invisible in light mode (replaced `Label`
   with explicit `Image` + `.foregroundStyle(.primary)`).
 - `.vp` file UTI was registered only at runtime, so the file picker rejected
@@ -65,5 +80,5 @@ Once you publish, replace `<your-username>` below with your GitHub handle
 (or org) so these reference links resolve.
 -->
 
-[Unreleased]: https://github.com/<your-username>/vibe-pocket/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/<your-username>/vibe-pocket/releases/tag/v1.0.0
+[Unreleased]: https://github.com/adryndian/vibe-pocket/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/adryndian/vibe-pocket/releases/tag/v1.0.0

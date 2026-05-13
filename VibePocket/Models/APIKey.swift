@@ -42,6 +42,12 @@ final class APIKey {
     /// same provider.
     var accountEmail: String?
 
+    /// User-defined label shown on the environment badge when `environment`
+    /// is `.custom`. e.g. "qa", "preview", "edge". Ignored for the built-in
+    /// dev / staging / prod cases. Optional — falls back to the literal
+    /// string "custom" when nil.
+    var customEnvironmentLabel: String?
+
     var keyDescription: String?
     var expiresAt: Date?
     var serviceURL: String?
@@ -60,6 +66,7 @@ final class APIKey {
         environment: KeyEnvironment = .dev,
         provider: String? = nil,
         accountEmail: String? = nil,
+        customEnvironmentLabel: String? = nil,
         keyDescription: String? = nil,
         expiresAt: Date? = nil,
         serviceURL: String? = nil,
@@ -76,6 +83,7 @@ final class APIKey {
         self.environmentRaw = environment.rawValue
         self.provider = provider
         self.accountEmail = accountEmail
+        self.customEnvironmentLabel = customEnvironmentLabel
         self.keyDescription = keyDescription
         self.expiresAt = expiresAt
         self.serviceURL = serviceURL
@@ -83,6 +91,18 @@ final class APIKey {
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.project = project
+    }
+
+    /// Effective label to display on the environment badge — uses the
+    /// user's custom string when `environment == .custom` and one is set,
+    /// otherwise falls back to the enum's short label.
+    var environmentDisplayLabel: String {
+        if environment == .custom,
+           let label = customEnvironmentLabel?.trimmingCharacters(in: .whitespaces),
+           !label.isEmpty {
+            return label
+        }
+        return environment.shortLabel
     }
 }
 

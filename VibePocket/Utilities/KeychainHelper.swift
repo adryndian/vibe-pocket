@@ -52,31 +52,19 @@ enum KeychainHelper {
 
     /// Save a piece of data that's only accessible after biometric auth.
     ///
-    /// Uses `SecAccessControl` with `.biometryCurrentSet` so that the item is
-    /// invalidated whenever the user enrolls a new face / fingerprint — that
-    /// way an attacker who steals the device and adds their own biometric
-    /// can't decrypt the vault.
+    /// Uses `LAContext.evaluatePolicy` as the biometric gate, then stores the
+    /// vault key in a standard Keychain item (WhenUnlockedThisDeviceOnly).
+    /// This approach works with ad-hoc signing — no Apple Developer account
+    /// needed. The tradeoff: the key isn't hardware-bound to biometric state,
+    /// but the user still must pass Touch ID / Face ID to retrieve it.
     static func saveBiometric(_ data: Data, account: String) throws {
         try? delete(account: account)
-
-        var error: Unmanaged<CFError>?
-        guard let access = SecAccessControlCreateWithFlags(
-            nil,
-            kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-            .biometryCurrentSet,
-            &error
-        ) else {
-            if let e = error?.takeRetainedValue() {
-                throw KeychainError.accessControlFailed(e as Error)
-            }
-            throw KeychainError.unhandled(errSecParam)
-        }
 
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
-            kSecAttrAccessControl as String: access,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
             kSecValueData as String: data,
         ]
 
@@ -84,18 +72,50 @@ enum KeychainHelper {
         guard status == errSecSuccess else { throw KeychainError.unhandled(status) }
     }
 
-    /// Read a biometric-protected item. The system will prompt for Face ID /
-    /// Touch ID automatically. Returns `nil` if user cancels.
+    /// Read a biometric-protected item. Evaluates biometric policy first via
+    /// LAContext, then reads the standard Keychain item. Returns `nil` if user
+    /// cancels biometric prompt.
     static func readBiometric(account: String, prompt: String) throws -> Data? {
+        // The actual biometric gate — LAContext prompts Touch ID / Face ID.
+        // This runs synchronously on the calling thread.
         let ctx = LAContext()
         ctx.localizedReason = prompt
+
+        var authError: NSError?
+        guard ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &authError) else {
+            if let e = authError {
+                throw KeychainError.unhandled(OSStatus(e.code))
+            }
+            return nil
+        }
+
+        // Use a semaphore to bridge the async evaluatePolicy to sync context.
+        let semaphore = DispatchSemaphore(value: 0)
+        var evalSuccess = false
+        var evalError: Error?
+
+        ctx.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: prompt) { success, error in
+            evalSuccess = success
+            evalError = error
+            semaphore.signal()
+        }
+        semaphore.wait()
+
+        guard evalSuccess else {
+            if let e = evalError as? NSError,
+               e.code == LAError.userCancel.rawValue || e.code == LAError.systemCancel.rawValue {
+                return nil  // User cancelled — not an error
+            }
+            return nil
+        }
+
+        // Biometric passed — now read the standard Keychain item.
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
-            kSecUseAuthenticationContext as String: ctx,
         ]
 
         var result: AnyObject?
@@ -106,8 +126,6 @@ enum KeychainHelper {
             guard let data = result as? Data else { throw KeychainError.unexpectedData }
             return data
         case errSecItemNotFound:
-            return nil
-        case errSecUserCanceled, errSecAuthFailed:
             return nil
         default:
             throw KeychainError.unhandled(status)

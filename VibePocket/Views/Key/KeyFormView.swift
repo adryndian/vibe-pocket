@@ -22,6 +22,7 @@ struct KeyFormView: View {
     @State private var accountEmail: String = ""
     @State private var value: String = ""
     @State private var environment: KeyEnvironment = .dev
+    @State private var customEnvironmentLabel: String = ""
     @State private var keyDescription: String = ""
     @State private var serviceURL: String = ""
     @State private var hasExpiry: Bool = false
@@ -71,13 +72,25 @@ struct KeyFormView: View {
                     Text("Value")
                 }
 
-                Section("Environment") {
+                Section {
                     Picker("Environment", selection: $environment) {
                         ForEach(KeyEnvironment.allCases) { env in
                             Text(env.displayName).tag(env)
                         }
                     }
                     .pickerStyle(.segmented)
+
+                    if environment == .custom {
+                        TextField("Custom label (e.g. qa, preview, edge)",
+                                  text: $customEnvironmentLabel)
+                            .noAutocapitalization()
+                    }
+                } header: {
+                    Text("Environment")
+                } footer: {
+                    if environment == .custom {
+                        Text("Shown on the badge instead of \"custom\". Leave blank to fall back to the default label.")
+                    }
                 }
 
                 Section {
@@ -123,6 +136,7 @@ struct KeyFormView: View {
         provider = editing.provider ?? ""
         accountEmail = editing.accountEmail ?? ""
         environment = editing.environment
+        customEnvironmentLabel = editing.customEnvironmentLabel ?? ""
         keyDescription = editing.keyDescription ?? ""
         serviceURL = editing.serviceURL ?? ""
         if let exp = editing.expiresAt {
@@ -140,6 +154,10 @@ struct KeyFormView: View {
 
         let trimmedProvider = provider.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedEmail = accountEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedCustomLabel = customEnvironmentLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Only persist the custom label when the user actually picked .custom.
+        let resolvedCustomLabel = (environment == .custom && !trimmedCustomLabel.isEmpty)
+            ? trimmedCustomLabel : nil
 
         do {
             if let editing {
@@ -147,6 +165,7 @@ struct KeyFormView: View {
                 editing.provider = trimmedProvider.isEmpty ? nil : trimmedProvider
                 editing.accountEmail = trimmedEmail.isEmpty ? nil : trimmedEmail
                 editing.environment = environment
+                editing.customEnvironmentLabel = resolvedCustomLabel
                 editing.keyDescription = keyDescription.isEmpty ? nil : keyDescription
                 editing.serviceURL = serviceURL.isEmpty ? nil : serviceURL
                 editing.expiresAt = hasExpiry ? expiresAt : nil
@@ -167,6 +186,7 @@ struct KeyFormView: View {
                     environment: environment,
                     provider: trimmedProvider.isEmpty ? nil : trimmedProvider,
                     accountEmail: trimmedEmail.isEmpty ? nil : trimmedEmail,
+                    customEnvironmentLabel: resolvedCustomLabel,
                     keyDescription: keyDescription.isEmpty ? nil : keyDescription,
                     expiresAt: hasExpiry ? expiresAt : nil,
                     serviceURL: serviceURL.isEmpty ? nil : serviceURL,

@@ -20,9 +20,10 @@ struct ExportServiceTests {
             encryptedValue: Data([1, 2, 3, 4]),
             nonce: Data((0..<12).map { _ in UInt8.random(in: 0...255) }),
             tag: Data((0..<16).map { _ in UInt8.random(in: 0...255) }),
-            environment: .prod,
+            environment: .custom,
             provider: "Stripe",
             accountEmail: "billing@example.com",
+            customEnvironmentLabel: "edge",
             keyDescription: "Payments",
             serviceURL: "https://stripe.com",
             sortOrder: 0,
@@ -40,12 +41,47 @@ struct ExportServiceTests {
         #expect(envelope.salt == salt)
         #expect(envelope.projects.count == 1)
         #expect(envelope.projects[0].keys.count == 1)
-        #expect(envelope.projects[0].keys[0].environment == "prod")
+        #expect(envelope.projects[0].keys[0].environment == "custom")
+        #expect(envelope.projects[0].keys[0].customEnvironmentLabel == "edge")
         #expect(envelope.projects[0].keys[0].encryptedValue == Data([1, 2, 3, 4]))
         #expect(envelope.projects[0].keys[0].provider == "Stripe")
         #expect(envelope.projects[0].keys[0].accountEmail == "billing@example.com")
         #expect(envelope.projects[0].profile?.name == "Personal")
         #expect(envelope.projects[0].profile?.id == profile.id)
+    }
+
+    @Test("APIKey.environmentDisplayLabel honors customEnvironmentLabel")
+    func environmentDisplayLabel() {
+        let withCustom = APIKey(
+            name: "K",
+            encryptedValue: Data(),
+            nonce: Data(),
+            tag: Data(),
+            environment: .custom,
+            customEnvironmentLabel: "preview"
+        )
+        #expect(withCustom.environmentDisplayLabel == "preview")
+
+        let withCustomButEmpty = APIKey(
+            name: "K",
+            encryptedValue: Data(),
+            nonce: Data(),
+            tag: Data(),
+            environment: .custom,
+            customEnvironmentLabel: "  "
+        )
+        #expect(withCustomButEmpty.environmentDisplayLabel == "custom")  // falls back
+
+        let withProd = APIKey(
+            name: "K",
+            encryptedValue: Data(),
+            nonce: Data(),
+            tag: Data(),
+            environment: .prod,
+            customEnvironmentLabel: "ignored"
+        )
+        // Built-in environments ignore the custom label.
+        #expect(withProd.environmentDisplayLabel == "prod")
     }
 
     @Test("Older envelopes without provider/email decode cleanly (nil fields)")

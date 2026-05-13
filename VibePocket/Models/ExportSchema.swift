@@ -61,6 +61,7 @@ struct ExportKey: Codable, Sendable {
     var environment: String        // KeyEnvironment.rawValue
     var provider: String?
     var accountEmail: String?
+    var customEnvironmentLabel: String?
     var keyDescription: String?
     var expiresAt: Date?
     var serviceURL: String?

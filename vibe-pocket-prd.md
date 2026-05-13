@@ -3,7 +3,7 @@
 **Version:** 1.0.0  
 **Date:** May 13, 2026  
 **Platform:** Apple Ecosystem (macOS first, iOS via Mac Catalyst)  
-**Status:** Pre-Development — Planning Phase
+**Status:** v1.x Released — Active Development
 
 ---
 
@@ -78,7 +78,7 @@ Vibe Pocket fills the gap as a **dedicated developer tool** that is lightweight,
 | Data Persistence | SwiftData | Apple's native ORM, replaces Core Data, iOS 17+ |
 | Encryption | CryptoKit (AES-256-GCM) | Built-in Apple framework, hardware-accelerated |
 | Keychain | Security framework | Stores master password hash & biometric key |
-| Biometric Auth | LocalAuthentication | Face ID, Touch ID, device PIN |
+| Biometric Auth | LocalAuthentication | Face ID, Touch ID via `LAContext.evaluatePolicy` |
 | Export Format | JSONEncoder + CryptoKit | Encrypted `.vp` file (encrypted JSON) |
 | Min Target | macOS 14 / iOS 17 | SwiftData & latest SwiftUI APIs |
 | IDE | Xcode 16+ | Required for Swift 6 & SwiftData |
@@ -113,9 +113,12 @@ class APIKey {
     var name: String            // Always visible
     var encryptedValue: Data    // AES-256-GCM encrypted
     var environment: Environment // .dev / .staging / .prod / .custom
+    var customEnvironmentLabel: String? // Shown on badge when environment == .custom
     var description: String?    // Expandable
     var expiresAt: Date?        // Expandable, triggers warning badge
     var serviceURL: String?     // Expandable
+    var provider: String?       // Vendor name (e.g. "Stripe", "AWS")
+    var accountEmail: String?   // Account that owns this key
     var sortOrder: Int
     var createdAt: Date
     var updatedAt: Date
@@ -181,9 +184,12 @@ Derived Key (256-bit)
           "nonce": "BASE64_NONCE",
           "tag": "BASE64_TAG",
           "environment": "prod",
+          "customEnvironmentLabel": null,
           "description": "Payment processing",
           "expiresAt": null,
           "serviceURL": "https://stripe.com",
+          "provider": "Stripe",
+          "accountEmail": "dev@example.com",
           "sortOrder": 0,
           "createdAt": "2026-05-13T00:00:00Z"
         }
@@ -411,9 +417,10 @@ VibePocket/
 ├── ContentView.swift                ← Root NavigationSplitView
 │
 ├── Models/
+│   ├── Profile.swift                ← @Model SwiftData (top-level vault grouping)
 │   ├── Project.swift                ← @Model SwiftData
 │   ├── APIKey.swift                 ← @Model SwiftData
-│   ├── Environment.swift            ← Enum
+│   ├── KeyEnvironment.swift         ← Enum
 │   └── ExportSchema.swift           ← Codable structs for .vp file
 │
 ├── Views/
@@ -423,7 +430,8 @@ VibePocket/
 │   │   └── MasterPasswordView.swift ← Master password fallback
 │   │
 │   ├── Main/
-│   │   ├── SidebarView.swift        ← Tree list (projects + keys)
+│   │   ├── SidebarView.swift        ← Tree list (projects + keys, profile-filtered)
+│   │   ├── ProfileTabsView.swift    ← Top-level profile switcher
 │   │   ├── DetailView.swift         ← Key detail panel
 │   │   └── EmptyStateView.swift     ← No project/key selected
 │   │
@@ -438,36 +446,54 @@ VibePocket/
 │   ├── Settings/
 │   │   ├── SettingsView.swift       ← Main settings
 │   │   ├── SecuritySettingsView.swift
-│   │   └── AppearanceSettingsView.swift
+│   │   ├── AppearanceSettingsView.swift
+│   │   ├── BackupSettingsView.swift ← Hourly auto-backup + restore
+│   │   └── SyncSettingsView.swift   ← Opt-in folder sync toggle
 │   │
 │   └── Components/
 │       ├── MaskedValueField.swift   ← Reveal/hide + copy
-│       ├── EnvironmentBadge.swift   ← dev/staging/prod badge
+│       ├── EnvironmentBadge.swift   ← dev/staging/prod/custom badge
 │       ├── ExpiryBadge.swift        ← Warning badge
-│       └── CopyButton.swift         ← Copy + auto-clear clipboard
+│       ├── CopyButton.swift         ← Copy + auto-clear clipboard
+│       └── VaultCommands.swift      ← Keyboard shortcuts (⌘N, ⌘D, ⌥⌘C, …)
 │
 ├── Services/
-│   ├── AuthService.swift            ← LocalAuthentication + Keychain
+│   ├── AuthService.swift            ← LocalAuthentication + Keychain + PIN
 │   ├── EncryptionService.swift      ← CryptoKit AES-256-GCM
 │   ├── ExportService.swift          ← Encode/decode .vp file
-│   └── ClipboardService.swift       ← Auto-clear clipboard
+│   ├── ClipboardService.swift       ← Auto-clear clipboard
+│   ├── DuplicateService.swift       ← Duplicate project / key
+│   ├── VaultDataService.swift       ← SwiftData operations + orphan cleanup
+│   ├── BackupService.swift          ← Hourly encrypted snapshots
+│   ├── SyncService.swift            ← Folder-based .vp sync (opt-in)
+│   └── ProfileService.swift         ← Profile CRUD + active profile
 │
 ├── Utilities/
-│   ├── KeychainHelper.swift         ← Keychain CRUD wrapper
+│   ├── KeychainHelper.swift         ← Keychain CRUD wrapper (ACL for biometry)
 │   ├── ColorExtension.swift         ← Hex ↔ Color conversion
-│   └── DateExtension.swift          ← Expiry formatting helpers
+│   ├── DateExtension.swift          ← Expiry formatting helpers
+│   ├── PlatformColors.swift         ← macOS/iOS color compatibility
+│   ├── ViewModifiers.swift          ← Reusable modifiers (tree indent guides)
+│   └── FocusedValues.swift          ← Focused bindings for keyboard commands
 │
 ├── Resources/
 │   ├── Assets.xcassets
 │   │   ├── AppIcon.appiconset
 │   │   └── AccentColor.colorset
-│   └── Info.plist
+│   ├── AppIcon.icon                 ← Source icon (copied to asset catalog)
+│   ├── Info.plist                   ← UTI declarations for .vp files
+│   └── VibePocket.entitlements      ← App Sandbox (no network)
 │
 └── Tests/
     ├── VibePocketTests/
+    │   ├── AuthServiceTests.swift
     │   ├── EncryptionServiceTests.swift
     │   ├── ExportServiceTests.swift
-    │   └── AuthServiceTests.swift
+    │   ├── KeychainHelperTests.swift
+    │   ├── ClipboardServiceTests.swift
+    │   ├── BackupServiceTests.swift
+    │   ├── ProfileServiceTests.swift
+    │   └── SyncServiceTests.swift
     └── VibePocketUITests/
         └── AuthFlowUITests.swift
 ```
@@ -476,69 +502,109 @@ VibePocket/
 
 ## 10. Feature Roadmap
 
-### v1.0 — MVP (Mac First)
-- [ ] Auth: Master Password setup + PIN + Face ID/Touch ID
-- [ ] CRUD: Project (name, SF Symbol, color)
-- [ ] CRUD: API Key (name, value, environment, description, expiresAt, URL)
-- [ ] Tree-view sidebar with expand/collapse
-- [ ] Value masking + reveal toggle + copy button
-- [ ] Expandable "More Details" section
-- [ ] Auto-lock (background + timer)
-- [ ] Export data to `.vp` (encrypted)
-- [ ] Import data from `.vp`
-- [ ] Light / Dark mode
-- [ ] Auto-clear clipboard (60 seconds)
-- [ ] macOS build: `.dmg`
+> Legend: ✅ done · 🟡 partial · ⬜ not started
 
-### v1.1 — iOS Support
+### v1.0 — MVP (Mac First) — ✅ COMPLETE
+
+- [x] Auth: Master Password setup + PIN + Face ID/Touch ID
+- [x] CRUD: Project (name, SF Symbol, color)
+- [x] CRUD: API Key (name, value, environment, description, expiresAt, URL)
+- [x] Tree-view sidebar with expand/collapse
+- [x] Value masking + reveal toggle + copy button
+- [x] Expandable "More Details" section
+- [x] Auto-lock (background + timer)
+- [x] Export data to `.vp` (encrypted)
+- [x] Import data from `.vp`
+- [x] Light / Dark mode
+- [x] Auto-clear clipboard (60 seconds)
+- [x] macOS build: `.dmg` (see `scripts/build-dmg.sh`)
+
+### v1.1 — iOS Support — ⬜ DEFERRED
+
+iOS was dropped from `supportedDestinations` in v1.x to make ad-hoc code
+signing work without a paid Apple Developer account. To re-enable, add iOS
+back, get a Developer account, and split the layout into NavigationStack.
+
 - [ ] Mac Catalyst build → iOS app
 - [ ] NavigationStack for mobile layout
 - [ ] Share Sheet integration for export
 - [ ] Files app integration for import
 - [ ] iOS App Store submission
 
-### v1.2 — Enhancement
-- [ ] Global search (cross-project)
-- [ ] Expiry local notifications
-- [ ] Drag & drop reorder for projects and keys
-- [ ] Duplicate key / project
-- [ ] Quick Copy via context menu (right-click on Mac)
-- [ ] Keyboard shortcuts (Mac: ⌘C copy, ⌘E edit, etc.)
+### v1.2 — Enhancement — 🟡 PARTIAL
 
-### v1.3 — Power Features
+- [x] Global search across projects within the active profile
+  *(does not yet span profiles — `SidebarView.searchable`)*
+- [ ] Expiry local notifications *(only badges; no `UNUserNotificationCenter` yet)*
+- [x] Drag & drop reorder for projects and keys *(`onMove` handlers in `SidebarView`)*
+- [x] Duplicate key / project *(`DuplicateService` + sidebar context menu)*
+- [x] Quick Copy via context menu *("Copy Value" in sidebar context menu + `⌥⌘C` shortcut)*
+- [x] Keyboard shortcuts *(see `VaultCommands.swift`: ⌘N, ⇧⌘N, ⌘E, ⌘D, ⌥⌘C, ⌘⌫, ⌘⇧L, ⌘,)*
+
+### v1.3 — Power Features — 🟡 PARTIAL
+
 - [ ] Tags / label system
 - [ ] Favorite / pinned keys
 - [ ] Recently used section
 - [ ] Password strength indicator for values
-- [ ] Custom environment labels
-- [ ] Multiple vault support (personal / work)
+- [x] Custom environment labels *(`APIKey.customEnvironmentLabel` shown via `EnvironmentBadge`)*
+- [x] Multiple vault support — re-scoped as **Profiles** *(top-level grouping above Project, see `Profile` model + `ProfileTabsView`)*
 
-### v2.0 — Platform Expansion
+### v2.0 — Platform Expansion — ⬜ NOT STARTED
+
 - [ ] Separate repo: Windows + Android version (Tauri + React)
 - [ ] Cross-platform `.vp` format compatibility verified
 - [ ] CLI tool for developers (`vp get <key-name>`)
+
+### Implemented beyond the original roadmap
+
+These shipped during v1.x development but weren't in the PRD when it was first
+written. They unlock real workflows, so they're tracked here for transparency.
+
+- ✅ **Provider + account email per key** — vendor / account metadata to make
+  large vaults browsable (`APIKey.provider`, `APIKey.accountEmail`).
+- ✅ **Hourly automatic backups + restore** — encrypted `.vp` snapshots in
+  the app sandbox, with retention (last 24 hourly + 7 daily) and one-tap
+  restore (`Services/BackupService.swift` + `BackupSettingsView`).
+- ✅ **Opt-in folder sync** — write encrypted `.vp` to a user-picked folder
+  (iCloud Drive / Dropbox / Google Drive) via security-scoped bookmark, with
+  no network entitlement added (`Services/SyncService.swift` +
+  `SyncSettingsView`). See §3 / §11 for the security implications.
+- ✅ **VSCode-style indent guide lines** in the sidebar tree
+  (`Utilities/ViewModifiers.swift` `treeIndentLine()`).
+- ✅ **Lock/unlock animations + key selection transitions**
+  (`ContentView.body`).
+- ✅ **Orphaned-key auto-cleanup** — when a vault is reset, encrypted blobs
+  that can no longer be decrypted are surfaced with an alert and removable
+  with one tap (`VaultDataService` + ContentView alert).
+- ✅ **`scripts/cleanup-finder.sh`** — clears stale `.app` entries from
+  LaunchServices when `xcodebuild build` leaves duplicates around.
+- ✅ **DMG installer + SHA-256 checksum** — `scripts/build-dmg.sh` bakes a
+  universal-binary, ad-hoc-signed `.dmg` ready to attach to a GitHub Release.
 
 ---
 
 ## 11. Security Checklist
 
-- [ ] Master password is never stored in any form — only its PBKDF2 hash in Keychain
-- [ ] Derived key is never persisted to disk — re-derived on every unlock
-- [ ] Each encrypted value uses a unique per-entry nonce (no nonce reuse)
-- [ ] Decrypted plaintext never lands in SwiftData — memory only
-- [ ] Memory is zeroed out after value is hidden or app is locked
-- [ ] Clipboard auto-clears 60 seconds after a copy
-- [ ] Screenshots disabled on the auth screen (iOS)
-- [ ] App auto-locks when backgrounded
-- [ ] Lockout after 5 wrong PIN attempts (30-min cooldown)
-- [ ] Lockout after 3 wrong Master Password attempts (30-min cooldown)
-- [ ] `.vp` export file is encrypted before being written to disk
-- [ ] No network entitlement in App Sandbox (zero network access)
-- [ ] App Transport Security is not relevant (zero networking)
-- [ ] Sync (if enabled): only uses a user-selected folder via security-scoped bookmark
-- [ ] Sync does NOT add a `com.apple.security.network.*` entitlement
-- [ ] Sync file `.vp` is encrypted before being written to the sync folder (same as export)
-- [ ] Sync metadata (timestamps, file sizes) can be observed by the cloud provider — surfaced to the user in the UI
+- [x] Master password is never stored in any form — only its PBKDF2 hash in Keychain
+- [x] Derived key is never persisted to disk — re-derived on every unlock
+- [x] Each encrypted value uses a unique per-entry nonce (no nonce reuse)
+- [x] Decrypted plaintext never lands in SwiftData — memory only
+- [x] Memory is zeroed out after value is hidden or app is locked
+- [x] Clipboard auto-clears 60 seconds after a copy
+- [ ] Screenshots disabled on the auth screen (iOS — deferred to v1.1)
+- [x] App auto-locks when backgrounded
+- [x] Lockout after 5 wrong PIN attempts (30-min cooldown)
+- [x] Lockout after 3 wrong Master Password attempts (30-min cooldown)
+- [x] `.vp` export file is encrypted before being written to disk
+- [x] No network entitlement in App Sandbox (zero network access)
+- [x] Biometric auth uses `LAContext.evaluatePolicy` (works with ad-hoc signing; no Apple Developer account required)
+- [x] Hardened Runtime enabled for proper code signing behavior
+- [x] App Transport Security is not relevant (zero networking)
+- [x] Sync (if enabled): only uses a user-selected folder via security-scoped bookmark
+- [x] Sync does NOT add a `com.apple.security.network.*` entitlement
+- [x] Sync file `.vp` is encrypted before being written to the sync folder (same as export)
+- [x] Sync metadata (timestamps, file sizes) can be observed by the cloud provider — surfaced to the user in the UI
 
 ---
 
@@ -546,16 +612,20 @@ VibePocket/
 
 ### Repository Structure
 ```
-github.com/<username>/vibe-pocket
+github.com/adryndian/vibe-pocket
 ├── README.md          ← Setup guide, screenshots, feature list
 ├── CONTRIBUTING.md    ← How to contribute
 ├── LICENSE            ← MIT License
 ├── SECURITY.md        ← Responsible disclosure policy
 ├── CHANGELOG.md       ← Version history
+├── project.yml        ← XcodeGen specification
+├── scripts/
+│   ├── install.sh     ← Build + test + install to /Applications
+│   ├── build-dmg.sh   ← Universal binary + compressed DMG + SHA-256
+│   └── cleanup-finder.sh ← Remove stale xcodebuild entries from LaunchServices
 ├── .github/
 │   ├── workflows/
-│   │   ├── build.yml  ← CI: build + test on PR
-│   │   └── release.yml← CD: create release + attach .dmg
+│   │   └── build.yml  ← CI: build + test on PR
 │   └── ISSUE_TEMPLATE/
 │       ├── bug_report.md
 │       └── feature_request.md

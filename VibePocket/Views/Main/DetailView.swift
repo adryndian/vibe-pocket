@@ -60,7 +60,7 @@ struct DetailView: View {
 
                 ExpandableSection("More Details", initiallyExpanded: false) {
                     detailRow("Environment") {
-                        EnvironmentBadge(environment: key.environment)
+                        EnvironmentBadge(key: key)
                     }
                     if let provider = key.provider, !provider.isEmpty {
                         detailRow("Provider") {
@@ -171,7 +171,7 @@ struct DetailView: View {
                 }
                 Text(key.name).font(.headline)
                 Spacer()
-                EnvironmentBadge(environment: key.environment)
+                EnvironmentBadge(key: key)
                 ExpiryBadge(key: key)
             }
             if let provider = key.provider, !provider.isEmpty {

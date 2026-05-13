@@ -20,6 +20,10 @@ struct SidebarView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(ProfileService.self) private var profileService
+    @Environment(AuthService.self) private var auth
+    @Environment(ClipboardService.self) private var clipboard
+
+    private let encryption = EncryptionService()
 
     /// Projects belonging to the currently active profile (filtered in-memory
     /// because SwiftData @Query doesn't take a binding-based predicate).
@@ -201,6 +205,9 @@ struct SidebarView: View {
             ExpiryBadge(key: key)
         }
         .contextMenu {
+            Button("Copy Value") { copyValue(of: key) }
+                .disabled(auth.vaultKey == nil)
+            Divider()
             Button("Edit Key") { editingKey = key }
             Button("Duplicate Key") {
                 let copy = DuplicateService.duplicate(key, in: modelContext)
@@ -210,6 +217,21 @@ struct SidebarView: View {
             Button("Delete Key", role: .destructive) {
                 showDeleteConfirmation = .key(key)
             }
+        }
+    }
+
+    /// Decrypt a key's value with the in-memory vault key and push it to the
+    /// system clipboard via `ClipboardService` (which auto-clears after 60s).
+    /// Used by the sidebar context menu's "Copy Value" entry.
+    private func copyValue(of key: APIKey) {
+        guard let vaultKey = auth.vaultKey else { return }
+        let sealed = SealedValue(
+            ciphertext: key.encryptedValue,
+            nonce: key.nonce,
+            tag: key.tag
+        )
+        if let plaintext = try? encryption.decrypt(sealed, using: vaultKey) {
+            clipboard.copySecret(plaintext)
         }
     }
 
